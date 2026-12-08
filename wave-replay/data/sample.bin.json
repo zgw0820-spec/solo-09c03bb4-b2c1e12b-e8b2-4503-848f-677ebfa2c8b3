@@ -1,0 +1,9 @@
+{
+  "path": "data/sample.bin",
+  "size": 4194304,
+  "formula": "byte(offset) = fmix32(offset) & 0xff",
+  "C1": 2146121005,
+  "C2": 2221713035,
+  "sha256": "bbc155944b7983e72310efad9189279d9f665639978a4ffa87b5e74f4d84bd87",
+  "read_only": true
+}

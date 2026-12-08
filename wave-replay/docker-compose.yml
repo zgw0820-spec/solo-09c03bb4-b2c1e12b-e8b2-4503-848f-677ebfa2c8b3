@@ -1,0 +1,16 @@
+services:
+  wave:
+    build: .
+    image: wave-replay:latest
+    container_name: wave-replay
+    ports:
+      - "8000:8000"
+    environment:
+      WAVE_CHUNK_SIZE: "65536"
+      WAVE_INTERLEAVE_DELAY: "0.05"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status==200 else 1)"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

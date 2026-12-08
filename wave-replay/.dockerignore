@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+traces/*.log
+traces/*.out
+traces/*.out.*
+traces/*.json
+traces/*.pid
+data/*.bin
+data/*.json
+.git/

@@ -1,0 +1,237 @@
+{
+  "syscall_counts": {
+    "1": {
+      "lseek": 40,
+      "read": 40,
+      "pread64": 0
+    },
+    "2": {
+      "lseek": 0,
+      "read": 0,
+      "pread64": 4
+    },
+    "3": {
+      "lseek": 40,
+      "read": 40,
+      "pread64": 0
+    }
+  },
+  "buggy_pairing": {
+    "buggy_read_syscalls": 80,
+    "buggy_read_intents": 80,
+    "buggy_seek_syscalls": 80,
+    "buggy_seek_intents": 80
+  },
+  "buggy_interleave_hits": 34,
+  "interleave_evidence": [
+    {
+      "phase": 1,
+      "reader_tid": 808,
+      "seeker_tid": 808,
+      "rid": "e0a650c2c815",
+      "lane": "p1-A",
+      "intended_offset": 1048576,
+      "actual_data_offset": 0,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 0
+        }
+      ],
+      "seek_ts": 1796741204.749328,
+      "read_ts": 1796741204.801551
+    },
+    {
+      "phase": 1,
+      "reader_tid": 808,
+      "seeker_tid": 808,
+      "rid": "ad9c4a72acf1",
+      "lane": "p1-B",
+      "intended_offset": 0,
+      "actual_data_offset": 1114112,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 1114112
+        }
+      ],
+      "seek_ts": 1796741204.753122,
+      "read_ts": 1796741204.881626
+    },
+    {
+      "phase": 1,
+      "reader_tid": 809,
+      "seeker_tid": 808,
+      "rid": "e0a650c2c815",
+      "lane": "p1-A",
+      "intended_offset": 1114112,
+      "actual_data_offset": 65536,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 65536
+        }
+      ],
+      "seek_ts": 1796741204.874615,
+      "read_ts": 1796741204.939899
+    },
+    {
+      "phase": 1,
+      "reader_tid": 809,
+      "seeker_tid": 808,
+      "rid": "ad9c4a72acf1",
+      "lane": "p1-B",
+      "intended_offset": 65536,
+      "actual_data_offset": 1179648,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 1179648
+        }
+      ],
+      "seek_ts": 1796741204.936934,
+      "read_ts": 1796741204.988793
+    },
+    {
+      "phase": 1,
+      "reader_tid": 808,
+      "seeker_tid": 808,
+      "rid": "e0a650c2c815",
+      "lane": "p1-A",
+      "intended_offset": 1179648,
+      "actual_data_offset": 131072,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 131072
+        }
+      ],
+      "seek_ts": 1796741204.981663,
+      "read_ts": 1796741205.05587
+    },
+    {
+      "phase": 1,
+      "reader_tid": 808,
+      "seeker_tid": 808,
+      "rid": "ad9c4a72acf1",
+      "lane": "p1-B",
+      "intended_offset": 131072,
+      "actual_data_offset": 1245184,
+      "intervening_seeks": [
+        {
+          "tid": 809,
+          "offset": 1245184
+        }
+      ],
+      "seek_ts": 1796741205.055287,
+      "read_ts": 1796741205.107469
+    },
+    {
+      "phase": 1,
+      "reader_tid": 808,
+      "seeker_tid": 809,
+      "rid": "e0a650c2c815",
+      "lane": "p1-A",
+      "intended_offset": 1245184,
+      "actual_data_offset": 196608,
+      "intervening_seeks": [
+        {
+          "tid": 809,
+          "offset": 196608
+        }
+      ],
+      "seek_ts": 1796741205.094666,
+      "read_ts": 1796741205.146707
+    },
+    {
+      "phase": 1,
+      "reader_tid": 809,
+      "seeker_tid": 809,
+      "rid": "ad9c4a72acf1",
+      "lane": "p1-B",
+      "intended_offset": 196608,
+      "actual_data_offset": 1310720,
+      "intervening_seeks": [
+        {
+          "tid": 809,
+          "offset": 1310720
+        }
+      ],
+      "seek_ts": 1796741205.137768,
+      "read_ts": 1796741205.193868
+    },
+    {
+      "phase": 1,
+      "reader_tid": 809,
+      "seeker_tid": 809,
+      "rid": "e0a650c2c815",
+      "lane": "p1-A",
+      "intended_offset": 1310720,
+      "actual_data_offset": 262144,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 262144
+        }
+      ],
+      "seek_ts": 1796741205.193307,
+      "read_ts": 1796741205.247513
+    },
+    {
+      "phase": 1,
+      "reader_tid": 808,
+      "seeker_tid": 808,
+      "rid": "ad9c4a72acf1",
+      "lane": "p1-B",
+      "intended_offset": 262144,
+      "actual_data_offset": 1376256,
+      "intervening_seeks": [
+        {
+          "tid": 808,
+          "offset": 1376256
+        }
+      ],
+      "seek_ts": 1796741205.246801,
+      "read_ts": 1796741205.30591
+    }
+  ],
+  "phase2_pread_syscalls": 4,
+  "phase2_pread_intents": 4,
+  "phase2_pread_ok": 4,
+  "phase2_pread_bad": 0,
+  "phase2_pair_count_mismatch": 0,
+  "phase2_no_lseek_read": true,
+  "phase2_details": [
+    {
+      "syscall_off": 0,
+      "intent_off": 0,
+      "rid": "5013514506fd",
+      "ok": true
+    },
+    {
+      "syscall_off": 65536,
+      "intent_off": 65536,
+      "rid": "5013514506fd",
+      "ok": true
+    },
+    {
+      "syscall_off": 131072,
+      "intent_off": 131072,
+      "rid": "5013514506fd",
+      "ok": true
+    },
+    {
+      "syscall_off": 196608,
+      "intent_off": 196608,
+      "rid": "5013514506fd",
+      "ok": true
+    }
+  ],
+  "phase3_pread_gone": true,
+  "phase1_pread_absent": true,
+  "tids_touching_sample": [
+    808,
+    809
+  ],
+  "total_events": 164
+}
