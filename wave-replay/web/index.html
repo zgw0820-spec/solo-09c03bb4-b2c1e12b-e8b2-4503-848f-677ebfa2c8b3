@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>录波回放 · 串段复现与修复</title>
+<title>录波回放 · 阶段耗时 / 暂停即时确认 / 读法切换</title>
 <style>
-  :root { --bd:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; }
+  :root { --bd:#d0d7de; --bg:#f6f8fa; --ok:#1a7f37; --bad:#cf222e; --warn:#9a6700; --blue:#0969da; }
   * { box-sizing: border-box; }
   body { font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
          margin: 0; padding: 20px; color: #1f2328; }
@@ -16,44 +16,76 @@
   .kv { display: flex; flex-wrap: wrap; gap: 18px; }
   .kv b { display: block; font-size: 16px; }
   .muted { color: #656d76; }
-  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; }
   .tag.buggy { background: #ffebe9; color: var(--bad); }
   .tag.fixed { background: #dafbe1; color: var(--ok); }
+  .tag.legacy { background: #fff1e5; color: #bc4c00; }
+  .tag.optimized { background: #ddf4ff; color: var(--blue); }
+  .tag.ph-queued { background: #eaeef2; color: #57606a; }
+  .tag.ph-reading, .tag.ph-sending { background: #ddf4ff; color: var(--blue); }
+  .tag.ph-verifying { background: #fff8c5; color: var(--warn); }
+  .tag.ph-paused { background: #fff1e5; color: #bc4c00; }
+  .tag.ph-done { background: #dafbe1; color: var(--ok); }
+  .tag.ph-error { background: #ffebe9; color: var(--bad); }
+  .tag.ph-disconnected { background: #eaeef2; color: #57606a; }
   button { border: 1px solid var(--bd); background: var(--bg); border-radius: 6px;
            padding: 6px 12px; cursor: pointer; font-size: 13px; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  button.primary { background: #0969da; color: #fff; border-color: #0969da; }
-  button.danger { background: #cf222e; color: #fff; border-color: #cf222e; }
+  button.primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+  button.success { background: var(--ok); color: #fff; border-color: var(--ok); }
+  button.danger { background: var(--bad); color: #fff; border-color: var(--bad); }
+  button.opt-on { background: #8250df; color: #fff; border-color: #8250df; }
   input { width: 110px; padding: 5px 7px; border: 1px solid var(--bd); border-radius: 6px; font-size: 13px; }
+  .table-wrap { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; font-size: 12px; }
-  th, td { border: 1px solid var(--bd); padding: 4px 8px; text-align: left; }
-  th { background: var(--bg); }
+  th, td { border: 1px solid var(--bd); padding: 4px 8px; text-align: left; white-space: nowrap; }
+  th { background: var(--bg); position: sticky; top: 0; }
   .ok { color: var(--ok); font-weight: 600; }
   .bad { color: var(--bad); font-weight: 600; }
   .warn { color: var(--warn); font-weight: 600; }
   .bar { height: 8px; background: #eaeef2; border-radius: 4px; overflow: hidden; margin-top: 6px; }
-  .bar > i { display: block; height: 100%; background: #0969da; width: 0; }
-  .lane { min-height: 260px; }
+  .bar > i { display: block; height: 100%; background: var(--blue); width: 0; transition: width .15s; }
+  .lane { min-height: 300px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
   code { background: var(--bg); padding: 1px 5px; border-radius: 4px; }
+  .blocklog { max-height: 104px; overflow-y: auto; margin-top: 6px; border: 1px solid var(--bd);
+              border-radius: 6px; font-size: 11px; }
+  .blocklog .bl-row { display: flex; gap: 8px; padding: 2px 8px; border-bottom: 1px solid #f0f2f4;
+                       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .blocklog .bl-row:last-child { border-bottom: none; }
+  .blocklog .bl-row.hold { background: #fff8c5; }
+  .blocklog .bl-row.bad { background: #ffebe9; }
+  .ms { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .phase-line { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 6px 0 2px; }
+  .pulse { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+           animation: pulse 1s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .25; } }
 </style>
 </head>
 <body>
-<h1>录波回放 · 字节取段服务（共用句柄串段复现 / pread 修复 / 回退）</h1>
+<h1>录波回放 · 各路读取/校验阶段耗时 · 暂停即时确认 · 优化流水线开关（同一进程）</h1>
 
 <div class="panel">
   <div class="kv">
     <div><span class="muted">服务 PID（同一进程）</span><b id="pid">-</b></div>
     <div><span class="muted">录波文件句柄数</span><b id="handles">-</b></div>
     <div><span class="muted">进程总 fd</span><b id="fds">-</b></div>
-    <div><span class="muted">当前模式</span><b><span id="mode" class="tag buggy">buggy</span></b></div>
+    <div><span class="muted">读法模式（buggy/fixed）</span><b><span id="mode" class="tag buggy">buggy</span></b></div>
+    <div><span class="muted">优化流水线</span><b><span id="opt-mode" class="tag legacy">legacy 原校验</span></b></div>
     <div><span class="muted">活跃取段</span><b id="active">-</b></div>
   </div>
   <div class="muted" id="meta" style="margin-top:8px"></div>
+
   <div class="row" style="margin-top:10px">
-    <button class="primary" id="btn-fixed">启用修复（fixed / pread）</button>
-    <button id="btn-buggy">回退原读法（buggy / lseek+read）</button>
-    <span class="muted">切换不重启服务；在途请求按各自读法粘性收尾。</span>
+    <button class="opt-on" id="btn-opt-on">开启优化（2 MiB 分块 · 读取/校验分阶段计时 · 暂停先回执）</button>
+    <button id="btn-opt-off" disabled>关闭优化（新请求恢复原校验方式）</button>
+    <span class="muted">开关只影响之后新建的请求；在途请求按各自流水线与读法粘性收尾，进程 PID 不变。</span>
+  </div>
+
+  <div class="row" style="margin-top:6px">
+    <button class="primary" id="btn-fixed">读法：启用修复（fixed / pread）</button>
+    <button id="btn-buggy">读法：回退原读法（buggy / lseek+read）</button>
+    <span class="muted">读法切换规则照旧：fixed 粘性；buggy 在已发前缀全对且全局 fixed 时从当前进度升级。</span>
   </div>
 </div>
 
@@ -63,25 +95,41 @@
 </div>
 
 <div class="panel">
-  <h2 style="margin-top:0">服务端取段登记（含逐块校验）</h2>
+  <h2 style="margin-top:0">服务端取段登记（阶段 / 逐块读取与校验耗时 / 错块）</h2>
+  <div class="table-wrap">
   <table>
     <thead><tr>
-      <th>request</th><th>lane</th><th>区间</th><th>读法</th><th>状态</th>
-      <th>块数</th><th>已发字节</th><th>错误块</th><th>首错偏移</th><th>在途升级</th>
+      <th>request</th><th>lane</th><th>区间</th><th>流水线</th><th>读法</th><th>阶段</th>
+      <th>块数</th><th>已发字节</th><th>最近读取 ms</th><th>最近校验 ms</th>
+      <th>错误块</th><th>首错偏移</th><th>备注</th>
     </tr></thead>
     <tbody id="req-rows"></tbody>
   </table>
+  </div>
 </div>
 
 <script>
 // 与服务端 app.sample 保持一致：byte(offset) = fmix32(offset) & 0xff
-const MASK32 = 0xffffffffn, C1 = 0x7feb352dn, C2 = 0x846ca68bn;
-function fmix32(x) {
-  x = (x ^ (x >> 16n)) * C1 & MASK32;
-  x = (x ^ (x >> 15n)) * C2 & MASK32;
-  return (x ^ (x >> 16n)) & MASK32;
+// 用 Math.imul 做 32 位运算，避免逐字节 BigInt 卡住页面主线程。
+const C1 = 0x7FEB352D, C2 = 0x846CA68B;
+function expectedByteFast(off) {
+  let x = off >>> 0;
+  x = Math.imul(x ^ (x >>> 16), C1) >>> 0;
+  x = Math.imul(x ^ (x >>> 15), C2) >>> 0;
+  return ((x ^ (x >>> 16)) >>> 0) & 0xff;
 }
-const expectedByte = off => Number(fmix32(BigInt(off)) & 255n);
+
+const PHASE_LABEL = {
+  queued: ["排队中", "ph-queued"],
+  reading: ["读取中", "ph-reading"],
+  verifying: ["校验中", "ph-verifying"],
+  sending: ["发送中", "ph-sending"],
+  paused: ["已暂停·块待恢复发送", "ph-paused"],
+  done: ["完成", "ph-done"],
+  error: ["完成（有错块）", "ph-error"],
+  disconnected: ["连接断开", "ph-disconnected"],
+};
+const PHASE_BUSY = new Set(["reading", "verifying", "sending"]);
 
 function makeLane(id, name, defStart, defEnd) {
   const el = document.getElementById(`lane-panel-${id}`);
@@ -95,18 +143,31 @@ function makeLane(id, name, defStart, defEnd) {
       <button data-act="resume" disabled>恢复</button>
       <button class="danger" data-act="abort" disabled>中止</button>
     </div>
-    <div class="muted">request: <code data-v="rid">-</code></div>
+    <div class="muted">request: <code data-v="rid">-</code>
+      <span class="tag ph-queued" data-v="phase">未开始</span>
+    </div>
+    <div class="phase-line">
+      <span class="muted" data-v="phase-detail">选择区间后开始；优化开启后按 2 MiB 分块。</span>
+    </div>
     <div class="bar"><i data-v="bar"></i></div>
     <div style="margin-top:8px">
       进度 <b data-v="prog">0 / 0</b> 字节；
       客户端校验：<b data-v="verdict" class="muted">未开始</b>
     </div>
-    <div class="muted" style="margin-top:6px" data-v="detail"></div>`;
+    <div class="phase-line">
+      <span>读取阶段最近耗时 <span class="ms" data-v="read-ms">-</span> ms</span>
+      <span>校验阶段最近耗时 <span class="ms" data-v="verify-ms">-</span> ms</span>
+      <span class="muted">累计 读 <span data-v="read-total">0</span> / 校 <span data-v="verify-total">0</span> ms</span>
+    </div>
+    <div class="blocklog" data-v="blocks"><div class="bl-row muted">尚无分块阶段记录</div></div>
+    <div class="muted" style="margin-top:6px" data-v="pause-note"></div>
+    <div class="muted" style="margin-top:4px" data-v="detail"></div>`;
   const q = k => el.querySelector(`[data-k="${k}"]`);
   const v = k => el.querySelector(`[data-v="${k}"]`);
   const btn = act => el.querySelector(`[data-act="${act}"]`);
   const state = { ctrl: null, rid: null, start: 0, end: 0, recv: 0,
-                  bad: 0, firstBad: null, paused: false, done: false };
+                  bad: 0, firstBad: null, paused: false, done: false,
+                  pauseAckMs: null };
 
   function setButtons(running, paused) {
     btn("start").disabled = running;
@@ -116,16 +177,34 @@ function makeLane(id, name, defStart, defEnd) {
   }
   setButtons(false, false);
 
+  async function verifyBytes(value, pos) {
+    // 每 32 KiB 让出一次事件循环：2 MiB 整块校验期间页面按钮仍可点击。
+    const SLICE = 32768;
+    let i = 0;
+    while (i < value.length) {
+      const stop = Math.min(i + SLICE, value.length);
+      for (; i < stop; i++) {
+        if (value[i] !== expectedByteFast(pos + i)) {
+          state.bad++;
+          if (state.firstBad === null) state.firstBad = pos + i;
+        }
+      }
+      await new Promise(r => setTimeout(r, 0));
+    }
+  }
+
   btn("start").onclick = async () => {
     const start = Number(q("start").value), end = Number(q("end").value);
     if (!(Number.isInteger(start) && Number.isInteger(end)) || start > end) {
       v("verdict").textContent = "区间非法"; return;
     }
     Object.assign(state, { start, end, recv: 0, bad: 0, firstBad: null,
-                           paused: false, done: false, rid: null });
+                           paused: false, done: false, rid: null, pauseAckMs: null });
     v("prog").textContent = `0 / ${end - start + 1}`;
     v("verdict").className = "muted"; v("verdict").textContent = "取段中…";
-    v("detail").textContent = ""; v("bar").style.width = "0";
+    v("detail").textContent = ""; v("pause-note").textContent = "";
+    v("bar").style.width = "0";
+    v("blocks").innerHTML = `<div class="bl-row muted">等待服务端分块…</div>`;
     setButtons(true, false);
 
     const ctrl = new AbortController(); state.ctrl = ctrl;
@@ -133,33 +212,30 @@ function makeLane(id, name, defStart, defEnd) {
       const resp = await fetch(`/wave?start=${start}&end=${end}&lane=${encodeURIComponent(name)}`,
                                { signal: ctrl.signal });
       state.rid = resp.headers.get("X-Request-Id");
-      v("rid").textContent = state.rid;
+      v("rid").textContent = state.rid + `（${resp.headers.get("X-Pipeline-At-Start") || "?"} / ${resp.headers.get("X-Chunk-Size") || "?"}B）`;
       const reader = resp.body.getReader();
       let pos = start;
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
-        for (const byte of value) {
-          if (byte !== expectedByte(pos)) {
-            state.bad++;
-            if (state.firstBad === null) state.firstBad = pos;
-          }
-          pos++;
-        }
+        await verifyBytes(value, pos);
+        pos += value.length;
         state.recv += value.length;
         const total = end - start + 1;
         v("prog").textContent = `${state.recv} / ${total}`;
         v("bar").style.width = `${(state.recv / total * 100).toFixed(1)}%`;
         if (state.bad) {
           v("verdict").className = "bad";
-          v("verdict").textContent = `串段：${state.bad} 字节不符`;
+          v("verdict").textContent = `校验不符：${state.bad} 字节`;
         }
       }
       state.done = true;
       if (state.bad === 0) {
         v("verdict").className = "ok"; v("verdict").textContent = "全部字节正确 ✔";
+      } else {
+        v("verdict").className = "bad"; v("verdict").textContent = `共 ${state.bad} 字节不符`;
       }
-      v("detail").textContent = `首错偏移=${state.firstBad ?? "-"}`;
+      v("detail").textContent = `客户端首错偏移=${state.firstBad ?? "-"}；服务端首错偏移见登记表。`;
     } catch (err) {
       v("verdict").className = "warn";
       v("verdict").textContent = err.name === "AbortError" ? "已中止" : ("异常: " + err.message);
@@ -170,31 +246,116 @@ function makeLane(id, name, defStart, defEnd) {
 
   btn("pause").onclick = async () => {
     if (!state.rid) return;
-    await fetch(`/requests/${state.rid}/pause`, { method: "POST" });
-    state.paused = true; setButtons(true, true);
+    const t0 = performance.now();
+    v("pause-note").innerHTML = `<span class="warn">暂停请求已发出，等待服务回执…</span>`;
+    btn("pause").disabled = true;
+    try {
+      const r = await fetch(`/requests/${state.rid}/pause`, { method: "POST" });
+      const j = await r.json().catch(() => ({}));
+      state.pauseAckMs = (performance.now() - t0);
+      state.paused = true; setButtons(true, true);
+      v("pause-note").innerHTML =
+        `暂停回执 <span class="ms">${state.pauseAckMs.toFixed(1)}</span> ms` +
+        (j.pause_at ? `（服务端确认时刻已记录，须早于在途块校验结束）` : "");
+    } catch (e) {
+      v("pause-note").textContent = "暂停失败: " + e.message;
+      setButtons(true, state.paused);
+    }
   };
   btn("resume").onclick = async () => {
     if (!state.rid) return;
-    await fetch(`/requests/${state.rid}/resume`, { method: "POST" });
-    state.paused = false; setButtons(true, false);
+    v("pause-note").innerHTML = `<span class="muted">恢复请求已发出…</span>`;
+    try {
+      await fetch(`/requests/${state.rid}/resume`, { method: "POST" });
+      state.paused = false; setButtons(true, false);
+      v("pause-note").textContent = "已恢复：从暂停位置继续发送。";
+    } catch (e) {
+      v("pause-note").textContent = "恢复失败: " + e.message;
+    }
   };
   btn("abort").onclick = () => { state.ctrl && state.ctrl.abort(); };
-  return state;
+
+  // 由全局 /state 轮询按 rid 分发服务端阶段快照
+  function update(rec) {
+    if (!rec) return;
+    const [label, cls] = PHASE_LABEL[rec.phase] || [rec.phase, "ph-queued"];
+    const phaseEl = v("phase");
+    phaseEl.textContent = (PHASE_BUSY.has(rec.phase) ? "● " : "") + label;
+    phaseEl.className = "tag " + cls;
+
+    const cb = rec.current_block;
+    if (cb) {
+      v("phase-detail").textContent =
+        `当前块 #${cb.idx}：绝对偏移 ${cb.offset}，${cb.n} 字节` +
+        (cb.held ? "（已校验完成，暂停持有中，恢复后发送）" : "");
+    } else {
+      v("phase-detail").textContent =
+        `流水线 ${rec.pipeline}，本请求分块 ${rec.chunk_size} 字节，已完成 ${rec.chunks_sent} 块。`;
+    }
+    v("read-ms").textContent = rec.last_read_ms ?? 0;
+    v("verify-ms").textContent = rec.last_verify_ms ?? 0;
+    v("read-total").textContent = rec.read_total_ms ?? 0;
+    v("verify-total").textContent = rec.verify_total_ms ?? 0;
+
+    const rows = (rec.blocks || []).slice(-8).reverse().map(b => {
+      const rowCls = b.bad ? "bad" : (b.held ? "hold" : "");
+      const mark = b.bad ? "✗错" : "✓";
+      const hold = b.held ? " · 暂停持有" : "";
+      return `<div class="bl-row ${rowCls}">
+        <span>#${b.idx}</span><span>@${b.offset}</span><span>${b.n}B</span>
+        <span>读 ${b.read_ms}ms</span><span>校 ${b.verify_ms}ms</span>
+        <span>${mark}${hold}</span></div>`;
+    }).join("");
+    if (rows) v("blocks").innerHTML = rows;
+
+    // 以服务端状态 reconcile 按钮（例如外部客户端触发的暂停）
+    if (rec.state === "paused" && !state.paused) {
+      state.paused = true; setButtons(true, true);
+    }
+    if ((rec.state === "done" || rec.state === "error" || rec.state === "disconnected")
+        && state.ctrl === null) {
+      setButtons(false, false);
+    }
+  }
+
+  return { state, update };
 }
 
-const lane1 = makeLane(1, "lane-1", 1048576, 3145727);
-const lane2 = makeLane(2, "lane-2", 0, 524287);
+const lanes = [
+  makeLane(1, "lane-1（主回放路 · 0–3 MiB / 2 MiB 分块 = 2 块）", 0, 3145727),
+  makeLane(2, "lane-2（并发路 · 1–3 MiB / 2 MiB 段）", 1048576, 3145727),
+];
 
-document.getElementById("btn-fixed").onclick =
-  () => fetch("/mode", { method: "POST", headers: { "Content-Type": "application/json" },
-                         body: JSON.stringify({ mode: "fixed" }) });
-document.getElementById("btn-buggy").onclick =
-  () => fetch("/mode", { method: "POST", headers: { "Content-Type": "application/json" },
-                         body: JSON.stringify({ mode: "buggy" }) });
+async function postJson(url, body) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                             body: JSON.stringify(body) });
+  return r.json().catch(() => ({}));
+}
+
+document.getElementById("btn-fixed").onclick = async () => {
+  await postJson("/mode", { mode: "fixed" }); poll();
+};
+document.getElementById("btn-buggy").onclick = async () => {
+  await postJson("/mode", { mode: "buggy" }); poll();
+};
+document.getElementById("btn-opt-on").onclick = async () => {
+  await postJson("/optimization", { enabled: true }); poll();
+};
+document.getElementById("btn-opt-off").onclick = async () => {
+  await postJson("/optimization", { enabled: false }); poll();
+};
 
 function fmtReader(r, upgraded) {
   const cls = r === "fixed" ? "fixed" : "buggy";
   return `<span class="tag ${cls}">${r}</span>${upgraded ? " (在途升级)" : ""}`;
+}
+function fmtPipeline(p) {
+  const on = p === "optimized";
+  return `<span class="tag ${on ? "optimized" : "legacy"}">${on ? "optimized·2MiB" : "legacy·原校验"}</span>`;
+}
+function fmtPhase(p) {
+  const [label, cls] = PHASE_LABEL[p] || [p, "ph-queued"];
+  return `<span class="tag ${cls}">${label}</span>`;
 }
 
 async function poll() {
@@ -208,22 +369,43 @@ async function poll() {
     const modeEl = document.getElementById("mode");
     modeEl.textContent = s.mode;
     modeEl.className = "tag " + s.mode;
+    const optEl = document.getElementById("opt-mode");
+    optEl.textContent = s.optimization_enabled
+      ? `optimized（新请求 ${s.optimized_chunk_size}B/块）`
+      : `legacy 原校验（新请求 ${s.legacy_chunk_size}B/块）`;
+    optEl.className = "tag " + (s.optimization_enabled ? "optimized" : "legacy");
+    document.getElementById("btn-opt-on").disabled = !!s.optimization_enabled;
+    document.getElementById("btn-opt-off").disabled = !s.optimization_enabled;
     document.getElementById("meta").textContent =
-      `文件 ${s.recording_path}，大小 ${m.size} 字节，共享 fd=${m.fd}，` +
-      `分块 ${m.chunk_size} 字节，串段窗口 ${m.interleave_delay}s`;
+      `文件 ${s.recording_path}，大小 ${m.size} 字节，共享 fd=${m.fd}；` +
+      `读法分块 ${m.chunk_size} 字节，优化分块 ${m.optimized_chunk_size} 字节，` +
+      `串段窗口 ${m.interleave_delay}s；阶段耗时来自服务端 perf_counter 计时。`;
+
+    const byId = new Map(s.requests.map(r => [r.request_id, r]));
+    for (const lane of lanes) {
+      const rec = lane.state.rid ? byId.get(lane.state.rid) : null;
+      if (rec) lane.update(rec);
+    }
 
     const rows = s.requests.slice().reverse().map(r => `<tr>
       <td><code>${r.request_id}</code></td><td>${r.lane}</td>
-      <td>${r.start}-${r.end - 1}</td><td>${fmtReader(r.reader_kind, r.upgraded)}</td>
-      <td>${r.state}${r.pause_hit ? " (曾暂停)" : ""}</td>
-      <td>${r.chunks_sent}</td><td>${r.bytes_sent}</td>
+      <td>${r.start}-${r.end - 1}</td>
+      <td>${fmtPipeline(r.pipeline)}</td>
+      <td>${fmtReader(r.reader_kind, r.upgraded)}</td>
+      <td>${fmtPhase(r.phase)}${r.pause_hit ? "<br><span class='muted'>曾暂停</span>" : ""}</td>
+      <td>${r.chunks_sent}</td>
+      <td>${r.bytes_sent}</td>
+      <td class="ms">${r.last_read_ms}</td>
+      <td class="ms">${r.last_verify_ms}</td>
       <td class="${r.bad_chunks ? "bad" : "ok"}">${r.bad_chunks}</td>
-      <td>${r.first_bad_at ?? "-"}</td><td>${r.upgraded ? "是" : "-"}</td></tr>`);
+      <td>${r.first_bad_at ?? "-"}</td>
+      <td>${r.upgraded ? "在途升级 fixed" : (r.pipeline === "optimized" ? "优化流水线" : "原校验")}</td>
+    </tr>`);
     document.getElementById("req-rows").innerHTML = rows.join("");
   } catch (_) { /* 服务未就绪时忽略 */ }
 }
 poll();
-setInterval(poll, 1000);
+setInterval(poll, 300);
 </script>
 </body>
 </html>

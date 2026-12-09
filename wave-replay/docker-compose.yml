@@ -6,7 +6,12 @@ services:
     ports:
       - "8000:8000"
     environment:
+      # legacy 流水线（关闭优化后的新请求）：原 64 KiB 分块 + 事件循环内同步校验
       WAVE_CHUNK_SIZE: "65536"
+      # optimized 流水线（页面/API 开启优化后的新请求）：随仓 4 MiB 样例按 2 MiB 分块
+      WAVE_OPT_CHUNK_SIZE: "2097152"
+      # 容器启动时优化默认关闭，值班员可在回放页或 POST /optimization 同进程开启
+      WAVE_OPTIMIZATION_ENABLED: "0"
       WAVE_INTERLEAVE_DELAY: "0.05"
     restart: unless-stopped
     healthcheck:
